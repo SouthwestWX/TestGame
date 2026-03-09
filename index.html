@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Neon Drift</title>
+  <style>
+    :root {
+      --bg1: #04131f;
+      --bg2: #0d2a42;
+      --accent: #2ef2ff;
+      --danger: #ff4e7a;
+      --good: #ffd93d;
+      --text: #e9f4ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(1200px 600px at 20% 10%, #15486e44, transparent 60%),
+        radial-gradient(1000px 600px at 80% 90%, #18b9c133, transparent 60%),
+        linear-gradient(160deg, var(--bg1), var(--bg2));
+      padding: 16px;
+    }
+    .wrap {
+      width: min(100%, 760px);
+      text-align: center;
+    }
+    h1 {
+      margin: 0 0 6px;
+      letter-spacing: 1px;
+      font-size: clamp(1.4rem, 2.8vw, 2rem);
+    }
+    p {
+      margin: 0 0 12px;
+      opacity: 0.9;
+      font-size: 0.95rem;
+    }
+    canvas {
+      width: 100%;
+      max-width: 760px;
+      aspect-ratio: 16 / 9;
+      border: 2px solid #4dd8ff55;
+      border-radius: 16px;
+      box-shadow: 0 12px 40px #00000066;
+      background: #04101a;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    .hud {
+      margin-top: 10px;
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 0.95rem;
+    }
+    .pill {
+      padding: 8px 12px;
+      border: 1px solid #68daff55;
+      border-radius: 999px;
+      background: #00142088;
+    }
+    button {
+      margin-top: 10px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      border: 0;
+      background: #1dd9f0;
+      color: #012333;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Neon Drift</h1>
+    <p>Move the cyan orb. Collect gold sparks. Dodge red drones.</p>
+    <canvas id="game" width="960" height="540"></canvas>
+    <div class="hud">
+      <div class="pill">Score: <span id="score">0</span></div>
+      <div class="pill">Best: <span id="best">0</span></div>
+      <div class="pill">Time: <span id="time">0.0</span>s</div>
+    </div>
+    <button id="restart">Restart</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const timeEl = document.getElementById("time");
+    const restartBtn = document.getElementById("restart");
+
+    let pointer = { x: canvas.width / 2, y: canvas.height / 2, active: false };
+    let player, spark, drones, score, time, gameOver, spawnTick;
+    let best = Number(localStorage.getItem("neon_drift_best") || 0);
+    bestEl.textContent = best;
+
+    function rand(min, max) {
+      return Math.random() * (max - min) + min;
+    }
+
+    function reset() {
+      player = { x: canvas.width / 2, y: canvas.height / 2, r: 18, speed: 8 };
+      spark = {
+        x: rand(40, canvas.width - 40),
+        y: rand(40, canvas.height - 40),
+        r: 10
+      };
+      drones = [
+        { x: 100, y: 80, vx: 3, vy: 2.5, r: 16 },
+        { x: 860, y: 460, vx: -2.7, vy: -3.2, r: 16 }
+      ];
+      score = 0;
+      time = 0;
+      spawnTick = 0;
+      gameOver = false;
+      scoreEl.textContent = score;
+      timeEl.textContent = "0.0";
+    }
+
+    function dist(a, b) {
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      return Math.hypot(dx, dy);
+    }
+
+    function moveTowardPointer() {
+      const dx = pointer.x - player.x;
+      const dy = pointer.y - player.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 1) {
+        player.x += (dx / d) * player.speed;
+        player.y += (dy / d) * player.speed;
+      }
+      player.x = Math.max(player.r, Math.min(canvas.width - player.r, player.x));
+      player.y = Math.max(player.r, Math.min(canvas.height - player.r, player.y));
+    }
+
+    function update(dt) {
+      if (gameOver) return;
+      time += dt;
+      spawnTick += dt;
+      timeEl.textContent = time.toFixed(1);
+
+      moveTowardPointer();
+
+      for (const d of drones) {
+        d.x += d.vx;
+        d.y += d.vy;
+        if (d.x < d.r || d.x > canvas.width - d.r) d.vx *= -1;
+        if (d.y < d.r || d.y > canvas.height - d.r) d.vy *= -1;
+        if (dist(player, d) < player.r + d.r - 2) {
+          gameOver = true;
+        }
+      }
+
+      if (dist(player, spark) < player.r + spark.r) {
+        score += 1;
+        scoreEl.textContent = score;
+        spark.x = rand(40, canvas.width - 40);
+        spark.y = rand(40, canvas.height - 40);
+      }
+
+      if (spawnTick > 8 && drones.length < 8) {
+        spawnTick = 0;
+        drones.push({
+          x: rand(50, canvas.width - 50),
+          y: rand(50, canvas.height - 50),
+          vx: rand(-4.2, 4.2) || 2.2,
+          vy: rand(-4.2, 4.2) || -2.4,
+          r: 14
+        });
+      }
+
+      if (gameOver) {
+        if (score > best) {
+          best = score;
+          localStorage.setItem("neon_drift_best", String(best));
+          bestEl.textContent = best;
+        }
+      }
+    }
+
+    function drawGlowCircle(x, y, r, color) {
+      ctx.save();
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Subtle grid
+      ctx.strokeStyle = "#1e3f5a55";
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= canvas.width; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= canvas.height; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      drawGlowCircle(spark.x, spark.y, spark.r, "#ffd93d");
+      for (const d of drones) drawGlowCircle(d.x, d.y, d.r, "#ff4e7a");
+      drawGlowCircle(player.x, player.y, player.r, "#2ef2ff");
+
+      if (gameOver) {
+        ctx.fillStyle = "#00000099";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#e9f4ff";
+        ctx.textAlign = "center";
+        ctx.font = "bold 54px Trebuchet MS";
+        ctx.fillText("Game Over", canvas.width / 2, canvas.height / 2 - 10);
+        ctx.font = "24px Trebuchet MS";
+        ctx.fillText("Press Restart to play again", canvas.width / 2, canvas.height / 2 + 36);
+      }
+    }
+
+    let last = performance.now();
+    function frame(now) {
+      const dt = Math.min((now - last) / 1000, 0.033);
+      last = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(frame);
+    }
+
+    function setPointerFromEvent(e) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      pointer.x = (e.clientX - rect.left) * scaleX;
+      pointer.y = (e.clientY - rect.top) * scaleY;
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      pointer.active = true;
+      canvas.setPointerCapture(e.pointerId);
+      setPointerFromEvent(e);
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!pointer.active && e.pointerType !== "mouse") return;
+      setPointerFromEvent(e);
+    });
+    canvas.addEventListener("pointerup", () => (pointer.active = false));
+    canvas.addEventListener("pointerleave", () => (pointer.active = false));
+    restartBtn.addEventListener("click", reset);
+
+    reset();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
